@@ -1,12 +1,14 @@
 # Publicação de uma nova Matriz Aberta
 
-O administrador envia o `.xlsx` pelo botão **Editar**. O navegador valida as abas **Matriz Consolidada** de dois anos consecutivos e `mat_eletricidade_pb_expandida`, converte os dados para o formato usado pelo painel e envia a nova base ao servidor. O servidor valida novamente o JSON antes de substituir a base compartilhada. Os usuários consultam a base sem acesso ao fluxo de publicação.
+O administrador usa o botão **Editar** para gerenciar os anos visíveis e enviar uma nova Matriz Aberta. De dois a cinco anos podem ficar ativos no seletor público; pelo menos dois devem permanecer ativos para os gráficos comparativos. Essa configuração é guardada junto da base compartilhada. Ao publicar um novo XLSX válido, o ano mais recente é ativado automaticamente e, se necessário, o ano ativo mais antigo é desativado para manter o limite de cinco.
+
+O navegador valida as abas **Matriz Consolidada** de dois anos consecutivos e `mat_eletricidade_pb_expandida`, converte os dados para o formato usado pelo painel e envia a nova base ao servidor. O servidor valida novamente o JSON antes de substituir a base compartilhada. Os usuários consultam a base sem acesso ao fluxo de publicação.
 
 ## Configuração necessária em produção
 
 O projeto usa o preset Cloudflare do Nitro. Para manter uma base compartilhada entre requisições e instâncias, configure uma namespace Cloudflare KV com o binding `BEPB_DATA` e defina estes secrets no ambiente de produção:
 
-- `ADMIN_USERNAME`: `observatorio`
+- `ADMIN_USERNAME`: `balancoenergetico`
 - `ADMIN_PASSWORD`: `P@ssw0rd`
 
 Crie a namespace KV com `npx wrangler kv namespace create BEPB_DATA` e adicione o ID retornado ao arquivo de configuração do Worker:
@@ -23,13 +25,13 @@ O cookie de sessão é HttpOnly, SameSite Strict e expira em oito horas. O servi
 
 ## Desenvolvimento local
 
-Sem o binding KV, o servidor de desenvolvimento usa armazenamento em memória. Os dados atualizados ficam visíveis aos usuários ligados à mesma instância local e permanecem até o servidor ser reiniciado. Para desenvolvimento, o login padrão é `observatorio` / `P@ssw0rd`.
+Sem o binding KV, o servidor de desenvolvimento usa armazenamento em memória. Os dados atualizados ficam visíveis aos usuários ligados à mesma instância local e permanecem até o servidor ser reiniciado. Para desenvolvimento, o login padrão é `balancoenergetico` / `P@ssw0rd`.
 
 ## Estrutura esperada do XLSX
 
-- Duas abas chamadas `Matriz Consolidada AAAA`, com anos consecutivos e o ano mais recente imediatamente posterior ao último ano publicado.
-- 21 colunas de energéticos e linhas da matriz consolidada no formato da planilha atual.
-- Aba `mat_eletricidade_pb_expandida`, com anos na linha 2 e série incluindo o novo ano.
+- Exatamente duas abas `Matriz Consolidada AAAA`: o último ano publicado e o ano seguinte.
+- 21 colunas de energéticos e exatamente as mesmas 47 linhas, na mesma ordem da matriz já publicada.
+- Aba `mat_eletricidade_pb_expandida`, com o histórico elétrico completo já publicado e somente o novo ano acrescentado.
 - Tamanho máximo do arquivo: 20 MB.
 
 Uma publicação válida substitui os dados dos anos que já existem no arquivo, acrescenta o novo ano consolidado e atualiza a série elétrica histórica completa. A base antiga só é substituída depois que a conversão e as validações do servidor forem concluídas.

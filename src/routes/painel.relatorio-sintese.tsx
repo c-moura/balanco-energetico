@@ -1,7 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 import { ChartCard } from "@/components/bepb/charts";
 import { PageHeader } from "@/components/bepb/year";
-import { ALL_SOURCES, RENEWABLE, SECTORS, getComparisonYears, elAt, fmt, label, pct, v, type Year } from "@/lib/bepb";
+import { useBepbDataRevision } from "@/components/bepb/BepbDataProvider";
+import { ALL_SOURCES, RENEWABLE, SECTORS, getComparisonYears, getYears, elAt, fmt, label, pct, v, type Year } from "@/lib/bepb";
 import { pageHead } from "@/lib/head";
 
 export const Route = createFileRoute("/painel/relatorio-sintese")({
@@ -13,7 +15,11 @@ const T = "Energia Total";
 const ren = (y: Year) => ALL_SOURCES.filter((s) => RENEWABLE.has(s)).reduce((a, s) => a + v(y, "OFERTA INTERNA BRUTA", s), 0);
 
 function Page() {
-  const [previousYear, currentYear] = getComparisonYears();
+  const revision = useBepbDataRevision();
+  const availableYears = getYears();
+  const [comparison, setComparison] = useState<[Year, Year]>(() => getComparisonYears());
+  useEffect(() => setComparison(getComparisonYears()), [revision]);
+  const [previousYear, currentYear] = comparison;
   const previousYearNumber = Number(previousYear);
   const currentYearNumber = Number(currentYear);
   const rows: [string, number, number, string][] = [
@@ -28,8 +34,8 @@ function Page() {
     ["Consumo de eletricidade", elAt("CONSUMO FINAL", previousYearNumber), elAt("CONSUMO FINAL", currentYearNumber), "GWh"],
     ["MMGD", elAt("MMGD (Total)", previousYearNumber), elAt("MMGD (Total)", currentYearNumber), "GWh"],
   ];
-  const r24 = (ren(previousYear) / v(previousYear, "OFERTA INTERNA BRUTA", T)) * 100;
-  const r25 = (ren(currentYear) / v(currentYear, "OFERTA INTERNA BRUTA", T)) * 100;
+  const previousRenewableShare = (ren(previousYear) / v(previousYear, "OFERTA INTERNA BRUTA", T)) * 100;
+  const currentRenewableShare = (ren(currentYear) / v(currentYear, "OFERTA INTERNA BRUTA", T)) * 100;
   return (
     <>
       <PageHeader eyebrow="Dados Consolidados" title="Relatório Síntese" text={`Indicadores-chave lidos diretamente das Matrizes Consolidadas ${previousYear} e ${currentYear} e da aba elétrica.`} />
@@ -39,8 +45,28 @@ function Page() {
             <thead className="text-left text-muted-foreground">
               <tr>
                 <th className="py-1">Indicador</th>
-                <th className="text-right">{previousYear}</th>
-                <th className="text-right">{currentYear}</th>
+                <th className="text-right">
+                  <label className="sr-only" htmlFor="synthesis-previous-year">Ano inicial da comparação</label>
+                  <select
+                    id="synthesis-previous-year"
+                    value={previousYear}
+                    onChange={(event) => setComparison([event.target.value, currentYear])}
+                    className="h-8 rounded border bg-card px-2 text-right text-sm font-semibold"
+                  >
+                    {availableYears.filter((year) => year !== currentYear).map((year) => <option key={year} value={year}>{year}</option>)}
+                  </select>
+                </th>
+                <th className="text-right">
+                  <label className="sr-only" htmlFor="synthesis-current-year">Ano final da comparação</label>
+                  <select
+                    id="synthesis-current-year"
+                    value={currentYear}
+                    onChange={(event) => setComparison([previousYear, event.target.value])}
+                    className="h-8 rounded border bg-card px-2 text-right text-sm font-semibold"
+                  >
+                    {availableYears.filter((year) => year !== previousYear).map((year) => <option key={year} value={year}>{year}</option>)}
+                  </select>
+                </th>
                 <th className="text-right">Var. %</th>
                 <th className="pl-2">Unid.</th>
               </tr>
@@ -61,7 +87,7 @@ function Page() {
         <ChartCard title={`Destaques de ${currentYear}`}>
           <ul className="space-y-3 text-sm">
             <li>
-              Renováveis responderam por <b>{fmt(r25)}%</b> da oferta interna bruta (em {previousYear}: {fmt(r24)}%).
+              Renováveis responderam por <b>{fmt(currentRenewableShare)}%</b> da oferta interna bruta (em {previousYear}: {fmt(previousRenewableShare)}%).
             </li>
             <li>
               A geração eólica chegou a <b>{fmt(elAt("EÓLICA", currentYearNumber))} GWh</b> ({fmt(pct(elAt("EÓLICA", currentYearNumber), elAt("EÓLICA", previousYearNumber)))}% sobre {previousYear}).

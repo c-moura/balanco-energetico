@@ -5,12 +5,18 @@ export type Matrix = { cols: string[]; rows: [string, number[]][] };
 export type BepbData = {
   matriz: Record<Year, Matrix>;
   eletrica: { years: number[]; rows: [string, number[]][] };
+  activeYears?: Year[];
 };
 
 let activeData = bundledData as unknown as BepbData;
 export function setBepbData(data: BepbData) { activeData = data; }
 export function getBepbData() { return activeData; }
-export function getYears(): Year[] { return Object.keys(activeData.matriz).sort((a, b) => Number(a) - Number(b)); }
+export function getAvailableYears(): Year[] { return Object.keys(activeData.matriz).sort((a, b) => Number(a) - Number(b)); }
+export function getYears(): Year[] {
+  const available = getAvailableYears();
+  const active = new Set(activeData.activeYears ?? available.slice(-5));
+  return available.filter((year) => active.has(year));
+}
 export function getComparisonYears(): [Year, Year] {
   const years = getYears();
   return [years.at(-2) ?? years[0] ?? "2024", years.at(-1) ?? years[0] ?? "2025"];

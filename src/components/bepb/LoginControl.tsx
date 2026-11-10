@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { currentBepbData, useUpdateBepbData } from "@/components/bepb/BepbDataProvider";
 import { importBepbWorkbook } from "@/lib/import-bepb-workbook";
-import type { BepbData } from "@/lib/bepb";
+import { getAvailableYears, type BepbData } from "@/lib/bepb";
 
 const AUTH_EVENT = "bepb-auth-change";
 
@@ -20,6 +20,9 @@ export function LoginControl({ className = "", idPrefix = "login" }: { className
   const [importStatus, setImportStatus] = useState("");
   const [pendingData, setPendingData] = useState<BepbData | null>(null);
   const [addedYear, setAddedYear] = useState("");
+  const [activeYears, setActiveYears] = useState<string[]>([]);
+  const [yearsStatus, setYearsStatus] = useState("");
+  const [yearsError, setYearsError] = useState("");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -114,11 +117,40 @@ export function LoginControl({ className = "", idPrefix = "login" }: { className
     }
   }
 
+  async function saveActiveYears() {
+    setBusy(true);
+    setYearsError("");
+    setYearsStatus("");
+    try {
+      const response = await fetch("/api/bepb-data", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ activeYears }),
+      });
+      const result = await response.json() as { error?: string; activeYears?: string[] };
+      if (!response.ok) throw new Error(result.error ?? "Não foi possível salvar os anos.");
+      updateData({ ...currentBepbData(), activeYears: result.activeYears ?? activeYears });
+      setYearsStatus("Anos visíveis atualizados para todos os usuários.");
+    } catch (error) {
+      setYearsError(error instanceof Error ? error.message : "Não foi possível salvar os anos.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function openEditor() {
+    const data = currentBepbData();
+    setActiveYears(data.activeYears ?? getAvailableYears().slice(-5));
+    setYearsError("");
+    setYearsStatus("");
+    setEditOpen(true);
+  }
+
   return (
     <>
       {authenticated ? (
         <div className="flex w-full items-center gap-2">
-          <Button type="button" variant="outline" className={`flex-1 ${className}`} onClick={() => setEditOpen(true)}>
+          <Button type="button" variant="outline" className={`flex-1 ${className}`} onClick={openEditor}>
             <Pencil /> Editar
           </Button>
           <Button type="button" variant="ghost" size="icon" title="Sair do modo administrador" aria-label="Sair do modo administrador" onClick={handleLogout}>
@@ -156,9 +188,40 @@ export function LoginControl({ className = "", idPrefix = "login" }: { className
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Publicar nova base anual</DialogTitle>
-            <DialogDescription>Envie a Matriz Aberta (.xlsx). A aplicação valida a estrutura antes de publicar os dados para todos.</DialogDescription>
+            <DialogDescription>Gerencie os anos visíveis para todos os usuários ou envie uma nova Matriz Aberta (.xlsx).</DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
+            <section className="space-y-3 rounded-md border p-4">
+              <div>
+                <h3 className="text-sm font-semibold">Anos disponíveis no painel</h3>
+                <p className="text-xs text-muted-foreground">Ative de dois a cinco anos. Os gráficos comparativos precisam de pelo menos dois.</p>
+              </div>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {getAvailableYears().map((year) => {
+                  const checked = activeYears.includes(year);
+                  return (
+                    <label key={year} className="flex items-center gap-2 rounded border px-3 py-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        disabled={busy || (checked && activeYears.length <= 2) || (!checked && activeYears.length >= 5)}
+                        onChange={(event) => setActiveYears((current) => event.target.checked
+                          ? [...current, year].sort((a, b) => Number(a) - Number(b))
+                          : current.filter((item) => item !== year))}
+                      />
+                      {year}
+                    </label>
+                  );
+                })}
+              </div>
+              {yearsStatus && <p role="status" className="text-sm text-positive">{yearsStatus}</p>}
+              {yearsError && <p role="alert" className="text-sm text-destructive">{yearsError}</p>}
+              <Button type="button" variant="outline" onClick={saveActiveYears} disabled={busy || activeYears.length < 2 || activeYears.length > 5}>
+                {busy ? "Salvando…" : "Salvar anos visíveis"}
+              </Button>
+            </section>
+            <div className="border-t" />
+            <p className="text-sm font-semibold">Adicionar novo ano</p>
             <label htmlFor={`${idPrefix}-xlsx`} className="flex cursor-pointer flex-col items-center gap-2 rounded-md border border-dashed p-6 text-center text-sm hover:bg-muted/50">
               <Upload className="h-5 w-5" />
               <span>Selecionar arquivo XLSX (até 20 MB)</span>

@@ -22,7 +22,7 @@ export const Route = createFileRoute("/api/auth")({
       POST: async ({ request }) => {
         if (!sameOrigin(request)) return json({ error: "Origem da requisição inválida." }, 403);
         const store = bindingsFor(request);
-        const expectedUser = store.ADMIN_USERNAME ?? (isDevelopment() ? "observatorio" : "");
+        const expectedUser = store.ADMIN_USERNAME ?? (isDevelopment() ? "balancoenergetico" : "");
         const expectedPassword = store.ADMIN_PASSWORD ?? (isDevelopment() ? "P@ssw0rd" : "");
         if (!expectedUser || !expectedPassword) return json({ error: "Configure as credenciais administrativas no servidor." }, 503);
 
