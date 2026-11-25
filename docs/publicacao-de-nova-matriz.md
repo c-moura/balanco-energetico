@@ -2,7 +2,9 @@
 
 O administrador usa o botão **Editar** para gerenciar os anos visíveis e enviar uma nova Matriz Aberta. De dois a cinco anos podem ficar ativos no seletor público; pelo menos dois devem permanecer ativos para os gráficos comparativos. Essa configuração é guardada junto da base compartilhada. Ao publicar um novo XLSX válido, o ano mais recente é ativado automaticamente e, se necessário, o ano ativo mais antigo é desativado para manter o limite de cinco.
 
-O navegador valida as abas **Matriz Consolidada** de dois anos consecutivos e `mat_eletricidade_pb_expandida`, converte os dados para o formato usado pelo painel e envia a nova base ao servidor. O servidor valida novamente o JSON antes de substituir a base compartilhada. Os usuários consultam a base sem acesso ao fluxo de publicação.
+Anos adicionados também podem ser ocultados sem apagar a base. Para remover definitivamente um ano adicionado, use o ícone de lixeira e confirme a operação. A API exclui a matriz daquele ano e remove a coluna equivalente da série elétrica, quando presente. Os anos da base embarcada original não podem ser excluídos, e a aplicação exige que restem pelo menos dois anos cadastrados. O limite de cinco se aplica aos anos visíveis, não ao total de anos guardados.
+
+O navegador valida as abas **Matriz Consolidada** de dois anos consecutivos e `mat_eletricidade_pb_expandida`, converte os dados para o formato usado pelo painel e envia a nova base ao servidor. O arquivo XLSX pode ter até 20 MiB; o JSON serializado enviado à API deve ficar abaixo de 5 MiB. O servidor valida novamente o JSON antes de substituir a base compartilhada. Os usuários consultam a base sem acesso ao fluxo de publicação.
 
 ## Netlify
 
@@ -25,7 +27,7 @@ binding = "BEPB_DATA"
 id = "<ID retornado pelo Wrangler>"
 ```
 
-Cadastre `ADMIN_USERNAME` e `ADMIN_PASSWORD` como secrets no ambiente de produção do Worker (por exemplo, com `npx wrangler secret put ADMIN_USERNAME` e `npx wrangler secret put ADMIN_PASSWORD`).
+Cadastre `ADMIN_USERNAME` e `ADMIN_PASSWORD` como secrets no ambiente de produção do Worker (por exemplo, com `npx wrangler secret put ADMIN_USERNAME` e `npx wrangler secret put ADMIN_PASSWORD`). Nunca inclua o valor da senha em arquivos de configuração versionados.
 
 O cookie de sessão é HttpOnly, SameSite Strict e expira em oito horas. O servidor não habilita credenciais administrativas padrão em produção. Sem o armazenamento compartilhado, a aplicação segue exibindo a base embarcada, mas login e publicação retornam erro de configuração.
 
@@ -38,6 +40,9 @@ Sem o binding KV, o servidor de desenvolvimento usa armazenamento em memória. O
 - Exatamente duas abas `Matriz Consolidada AAAA`: o último ano publicado e o ano seguinte.
 - 21 colunas de energéticos e exatamente as mesmas 47 linhas, na mesma ordem da matriz já publicada.
 - Aba `mat_eletricidade_pb_expandida`, com o histórico elétrico completo já publicado e somente o novo ano acrescentado.
-- Tamanho máximo do arquivo: 20 MB.
+- Tamanho máximo do arquivo: 20 MiB.
+- O JSON convertido enviado à API deve ter até 5 MiB.
 
 Uma publicação válida substitui os dados dos anos que já existem no arquivo, acrescenta o novo ano consolidado e atualiza a série elétrica histórica completa. A base antiga só é substituída depois que a conversão e as validações do servidor forem concluídas.
+
+Para a visão geral do sistema, modelo de dados, rotas e armazenamento, consulte [Arquitetura e fluxo de dados](arquitetura.md).
