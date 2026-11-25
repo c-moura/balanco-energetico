@@ -1,9 +1,11 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
-import { LogIn, LogOut, Pencil, Upload } from "lucide-react";
+import { LogIn, LogOut, Pencil, Trash2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { currentBepbData, useUpdateBepbData } from "@/components/bepb/BepbDataProvider";
 import { importBepbWorkbook } from "@/lib/import-bepb-workbook";
+import bundledData from "@/data/bepb.json";
 import { getAvailableYears, type BepbData } from "@/lib/bepb";
 
 const AUTH_EVENT = "bepb-auth-change";
@@ -23,6 +25,7 @@ export function LoginControl({ className = "", idPrefix = "login" }: { className
   const [activeYears, setActiveYears] = useState<string[]>([]);
   const [yearsStatus, setYearsStatus] = useState("");
   const [yearsError, setYearsError] = useState("");
+  const [yearToDelete, setYearToDelete] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -138,6 +141,31 @@ export function LoginControl({ className = "", idPrefix = "login" }: { className
     }
   }
 
+  async function deleteYear() {
+    if (!yearToDelete) return;
+    setBusy(true);
+    setYearsError("");
+    setYearsStatus("");
+    try {
+      const response = await fetch("/api/bepb-data", {
+        method: "DELETE",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ year: yearToDelete }),
+      });
+      const result = await response.json() as { error?: string; data?: BepbData };
+      if (!response.ok || !result.data) throw new Error(result.error ?? "Não foi possível excluir o ano.");
+      updateData(result.data);
+      setActiveYears(result.data.activeYears ?? []);
+      setYearsStatus(`O ano ${yearToDelete} e seus dados foram excluídos para todos os usuários.`);
+      setYearToDelete(null);
+    } catch (error) {
+      setYearsError(error instanceof Error ? error.message : "Não foi possível excluir o ano.");
+      setYearToDelete(null);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function openEditor() {
     const data = currentBepbData();
     setActiveYears(data.activeYears ?? getAvailableYears().slice(-5));
@@ -196,21 +224,28 @@ export function LoginControl({ className = "", idPrefix = "login" }: { className
                 <h3 className="text-sm font-semibold">Anos disponíveis no painel</h3>
                 <p className="text-xs text-muted-foreground">Ative de dois a cinco anos. Os gráficos comparativos precisam de pelo menos dois.</p>
               </div>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              <div className="space-y-2">
                 {getAvailableYears().map((year) => {
                   const checked = activeYears.includes(year);
                   return (
-                    <label key={year} className="flex items-center gap-2 rounded border px-3 py-2 text-sm">
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        disabled={busy || (checked && activeYears.length <= 2) || (!checked && activeYears.length >= 5)}
-                        onChange={(event) => setActiveYears((current) => event.target.checked
-                          ? [...current, year].sort((a, b) => Number(a) - Number(b))
-                          : current.filter((item) => item !== year))}
-                      />
-                      {year}
-                    </label>
+                    <div key={year} className="flex items-center justify-between gap-2 rounded border px-3 py-2 text-sm">
+                      <label className="flex min-h-8 flex-1 cursor-pointer items-center gap-2">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          disabled={busy || (checked && activeYears.length <= 2) || (!checked && activeYears.length >= 5)}
+                          onChange={(event) => setActiveYears((current) => event.target.checked
+                            ? [...current, year].sort((a, b) => Number(a) - Number(b))
+                            : current.filter((item) => item !== year))}
+                        />
+                        {year}{checked ? " · visível" : " · oculto"}
+                      </label>
+                      {!Object.hasOwn(bundledData.matriz, year) && (
+                        <Button type="button" variant="ghost" size="icon" title={`Excluir o ano ${year}`} aria-label={`Excluir o ano ${year}`} disabled={busy || getAvailableYears().length <= 2} onClick={() => setYearToDelete(year)}>
+                          <Trash2 className="text-destructive" />
+                        </Button>
+                      )}
+                    </div>
                   );
                 })}
               </div>
@@ -219,6 +254,7 @@ export function LoginControl({ className = "", idPrefix = "login" }: { className
               <Button type="button" variant="outline" onClick={saveActiveYears} disabled={busy || activeYears.length < 2 || activeYears.length > 5}>
                 {busy ? "Salvando…" : "Salvar anos visíveis"}
               </Button>
+              <p className="text-xs text-muted-foreground">O ícone de lixeira exclui permanentemente um ano adicionado e seus dados. Os anos originais da aplicação não podem ser excluídos.</p>
             </section>
             <div className="border-t" />
             <p className="text-sm font-semibold">Adicionar novo ano</p>
@@ -235,6 +271,21 @@ export function LoginControl({ className = "", idPrefix = "login" }: { className
           </div>
         </DialogContent>
       </Dialog>
+
+      <AlertDialog open={yearToDelete !== null} onOpenChange={(open) => { if (!open && !busy) setYearToDelete(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Excluir os dados de {yearToDelete}?</AlertDialogTitle>
+            <AlertDialogDescription>Esta ação removerá permanentemente a matriz desse ano e a coluna correspondente da série elétrica para todos os usuários. Essa exclusão não pode ser desfeita.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={(event) => { event.preventDefault(); void deleteYear(); }} disabled={busy} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+              {busy ? "Excluindo…" : "Excluir ano"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   );
 }

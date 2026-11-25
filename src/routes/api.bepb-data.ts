@@ -68,7 +68,7 @@ export const Route = createFileRoute("/api/bepb-data")({
           const defaultActiveYears = Object.keys(data.matriz).sort((a, b) => Number(a) - Number(b)).slice(-5);
           await writeStored(DATA_KEY, JSON.stringify({ ...data, activeYears: data.activeYears ?? defaultActiveYears }), request);
         } catch {
-          return Response.json({ error: "O armazenamento compartilhado BEPB_DATA não está configurado no servidor." }, { status: 503 });
+          return Response.json({ error: "O armazenamento compartilhado não está configurado no servidor." }, { status: 503 });
         }
         return Response.json({ ok: true, years: Object.keys(data.matriz).sort() }, { headers: { "cache-control": "no-store" } });
       },
@@ -78,7 +78,11 @@ export const Route = createFileRoute("/api/bepb-data")({
         let body: { activeYears?: unknown };
         try { body = await request.json(); } catch { return Response.json({ error: "A lista de anos é inválida." }, { status: 400 }); }
         const saved = await readStored(DATA_KEY, request);
-        const data = (saved ? JSON.parse(saved) : bundledData) as typeof bundledData & { activeYears?: string[] };
+        const data = (saved ? JSON.parse(saved) : bundledData) as {
+          matriz: Record<string, { cols: string[]; rows: [string, number[]][] }>;
+          eletrica: { years: number[]; rows: [string, number[]][] };
+          activeYears?: string[];
+        };
         const available = Object.keys(data.matriz);
         const activeYears = body.activeYears;
         if (!Array.isArray(activeYears) || activeYears.length < 2 || activeYears.length > 5 || new Set(activeYears).size !== activeYears.length || activeYears.some((year) => typeof year !== "string" || !available.includes(year))) {
@@ -87,9 +91,51 @@ export const Route = createFileRoute("/api/bepb-data")({
         try {
           await writeStored(DATA_KEY, JSON.stringify({ ...data, activeYears }), request);
         } catch {
-          return Response.json({ error: "O armazenamento compartilhado BEPB_DATA não está configurado no servidor." }, { status: 503 });
+          return Response.json({ error: "O armazenamento compartilhado não está configurado no servidor." }, { status: 503 });
         }
         return Response.json({ ok: true, activeYears }, { headers: { "cache-control": "no-store" } });
+      },
+      DELETE: async ({ request }) => {
+        if (!sameOrigin(request)) return Response.json({ error: "Origem da requisição inválida." }, { status: 403 });
+        if (!(await isAdmin(request))) return Response.json({ error: "Acesso administrativo necessário." }, { status: 401 });
+        let body: { year?: unknown };
+        try { body = await request.json(); } catch { return Response.json({ error: "O ano informado é inválido." }, { status: 400 }); }
+        const year = body.year;
+        if (typeof year !== "string" || !/^20\d{2}$/.test(year)) {
+          return Response.json({ error: "Selecione um ano válido para excluir." }, { status: 400 });
+        }
+        if (Object.hasOwn(bundledData.matriz, year)) {
+          return Response.json({ error: "Os anos originais da aplicação não podem ser excluídos." }, { status: 400 });
+        }
+        const saved = await readStored(DATA_KEY, request);
+        const data = (saved ? JSON.parse(saved) : bundledData) as {
+          matriz: Record<string, { cols: string[]; rows: [string, number[]][] }>;
+          eletrica: { years: number[]; rows: [string, number[]][] };
+          activeYears?: string[];
+        };
+        const available = Object.keys(data.matriz);
+        if (!available.includes(year)) return Response.json({ error: `O ano ${year} não está cadastrado.` }, { status: 404 });
+        if (available.length <= 2) return Response.json({ error: "Mantenha pelo menos dois anos cadastrados para os comparativos." }, { status: 400 });
+
+        const matriz = { ...data.matriz };
+        delete matriz[year];
+        const electricIndex = data.eletrica.years.indexOf(Number(year));
+        const eletrica = electricIndex < 0
+          ? data.eletrica
+          : {
+              years: data.eletrica.years.filter((_, index) => index !== electricIndex),
+              rows: data.eletrica.rows.map(([label, values]) => [label, values.filter((_, index) => index !== electricIndex)] as [string, number[]]),
+            };
+        const remainingYears = Object.keys(matriz).sort((a, b) => Number(a) - Number(b));
+        const savedActiveYears = (data.activeYears ?? remainingYears.slice(-5)).filter((activeYear) => activeYear !== year && remainingYears.includes(activeYear));
+        const activeYears = savedActiveYears.length >= 2 ? savedActiveYears : remainingYears.slice(-Math.min(5, Math.max(2, savedActiveYears.length)));
+        const updatedData = { matriz, eletrica, activeYears };
+        try {
+          await writeStored(DATA_KEY, JSON.stringify(updatedData), request);
+        } catch {
+          return Response.json({ error: "O armazenamento compartilhado não está configurado no servidor." }, { status: 503 });
+        }
+        return Response.json({ ok: true, data: updatedData }, { headers: { "cache-control": "no-store" } });
       },
     },
   },

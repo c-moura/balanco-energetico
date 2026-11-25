@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { bindingsFor, deleteStored, isAdmin, isDevelopment, sameOrigin, sessionToken, writeStored } from "@/lib/server/bepb-storage";
+import { bindingsFor, deleteStored, isAdmin, sameOrigin, sessionToken, writeStored } from "@/lib/server/bepb-storage";
 
 const SESSION_TTL = 8 * 60 * 60;
 const COOKIE = "bepb_admin_session";
@@ -22,8 +22,8 @@ export const Route = createFileRoute("/api/auth")({
       POST: async ({ request }) => {
         if (!sameOrigin(request)) return json({ error: "Origem da requisição inválida." }, 403);
         const store = bindingsFor(request);
-        const expectedUser = store.ADMIN_USERNAME ?? (isDevelopment() ? "balancoenergetico" : "");
-        const expectedPassword = store.ADMIN_PASSWORD ?? (isDevelopment() ? "P@ssw0rd" : "");
+        const expectedUser = store.ADMIN_USERNAME ?? "";
+        const expectedPassword = store.ADMIN_PASSWORD ?? "";
         if (!expectedUser || !expectedPassword) return json({ error: "Configure as credenciais administrativas no servidor." }, 503);
 
         let body: { username?: unknown; password?: unknown };
